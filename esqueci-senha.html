@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>Esqueci a senha — Diário de Bordo</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/bl.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="blank">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    window.renderPage = function () {
+      const t = UI.t, icon = UI.icon;
+      document.title = t('auth.forgot') + ' · ' + t('brand');
+      const input = 'h-11 w-full rounded-lg border border-themed bg-gray-50 text-sm text-body outline-none focus:border-brand-300 focus-ring dark:bg-gray-900';
+
+      const inner =
+        '<form data-forgot class="space-y-5">' +
+        '<div><label class="mb-2 block text-sm font-medium text-heading">' + t('auth.email') + '</label>' +
+        '<div class="relative"><span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">' + icon('mail', { size: 18 }) + '</span>' +
+        '<input name="email" type="email" required placeholder="voce@blog.com" class="' + input + ' pl-10 pr-3"/></div>' +
+        '<p data-error class="mt-1 hidden text-xs text-error-500"></p></div>' +
+        '<button type="submit" data-submit class="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-brand-500 text-sm font-medium text-white shadow-theme-xs transition hover:bg-brand-600 focus-ring disabled:opacity-60">' + icon('mail', { size: 18 }) + t('common.confirm') + '</button>' +
+        '</form>' +
+        '<div class="mt-6 rounded-lg border border-dashed border-themed bg-gray-50/60 p-3 text-xs text-muted dark:bg-gray-900/40">' +
+        '<p class="font-medium text-body">' + t('auth.demoTitle') + '</p><p class="mt-0.5">' + t('auth.demoHint') + '</p></div>';
+
+      const footer = t('auth.hasAccount') + ' <a href="login.html" class="font-medium text-brand-500 hover:text-brand-600">' + t('auth.loginLink') + '</a>';
+      document.getElementById('page').innerHTML = UI.authShell(t('auth.forgot'), t('auth.loginSubtitle'), inner, footer);
+
+      const form = document.querySelector('[data-forgot]');
+      form.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const err = form.querySelector('[data-error]');
+        const email = form.email.value.trim();
+        if (!/.+@.+\..+/.test(email)) {
+          err.textContent = t('validation.email');
+          err.classList.remove('hidden');
+          return;
+        }
+        err.classList.add('hidden');
+        const btn = form.querySelector('[data-submit]');
+        btn.disabled = true;
+        btn.innerHTML = '<span class="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white"></span>';
+        await new Promise((r) => setTimeout(r, 500));
+        btn.disabled = false;
+        btn.innerHTML = icon('mail', { size: 18 }) + t('common.confirm');
+        form.reset();
+        UI.notify(t('contact.success'), 'success');
+      });
+    };
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

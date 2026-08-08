@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>Configurações — Diário de Bordo</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/bl.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="app">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    const NOTIF_KEYS = ['newComment', 'scheduledPublished', 'weeklyReport'];
+    let tab = 0;
+    const notifs = { newComment: true, scheduledPublished: true, weeklyReport: false };
+
+    window.onTabChange = function (index) {
+      tab = index;
+      window.renderPage();
+    };
+
+    window.renderPage = function () {
+      const t = UI.t, icon = UI.icon, esc = UI.esc;
+      const user = Auth.getUser() || {};
+      document.title = t('settings.title') + ' · ' + t('brand');
+      const input = 'h-11 w-full rounded-lg border border-themed bg-transparent px-3.5 text-sm text-body focus-ring';
+      const label = 'mb-1.5 block text-sm font-medium text-heading';
+
+      const profileTab =
+        '<form data-profile class="max-w-lg space-y-4">' +
+        '<h3 class="font-semibold text-heading">' + t('settings.profile.title') + '</h3>' +
+        '<div><label class="' + label + '">' + t('settings.profile.name') + '</label><input name="name" value="' + esc(user.name || '') + '" class="' + input + '"/></div>' +
+        '<div><label class="' + label + '">' + t('settings.profile.email') + '</label><input name="email" type="email" value="' + esc(user.email || '') + '" class="' + input + '"/></div>' +
+        '<div><label class="' + label + '">' + t('settings.profile.role') + '</label><input value="' + esc(user.role || '') + '" disabled class="' + input + ' opacity-60"/></div>' +
+        '<button type="submit" class="h-11 rounded-lg bg-brand-500 px-5 text-sm font-medium text-white transition hover:bg-brand-600">' + t('common.save') + '</button>' +
+        '</form>';
+
+      const publicationTab =
+        '<form data-publication class="max-w-lg space-y-4">' +
+        '<h3 class="font-semibold text-heading">' + t('settings.publication.title') + '</h3>' +
+        '<div><label class="' + label + '">' + t('settings.publication.name') + '</label>' +
+        '<input name="publication" value="' + esc(user.publication || 'Diário de Bordo') + '" class="' + input + '"/></div>' +
+        '<div class="grid grid-cols-2 gap-4">' +
+        '<div><label class="' + label + '">' + t('settings.publication.cnpj') + '</label><input value="12.345.678/0001-90" class="' + input + '"/></div>' +
+        '<div><label class="' + label + '">' + t('settings.publication.phone') + '</label><input value="+55 11 4000-1234" class="' + input + '"/></div></div>' +
+        '<div><label class="' + label + '">' + t('settings.publication.address') + '</label>' +
+        '<input value="Rua das Flores, 123 — Centro, São Paulo" class="' + input + '"/></div>' +
+        '<button type="submit" class="h-11 rounded-lg bg-brand-500 px-5 text-sm font-medium text-white transition hover:bg-brand-600">' + t('common.save') + '</button>' +
+        '</form>';
+
+      const notificationsTab =
+        '<div class="max-w-lg space-y-1"><h3 class="mb-4 font-semibold text-heading">' + t('settings.notifications.title') + '</h3>' +
+        NOTIF_KEYS.map((key) =>
+          '<div class="flex items-center justify-between border-b border-themed py-4 last:border-0">' +
+          '<div class="pr-4"><p class="text-sm font-medium text-heading">' + t('settings.notifications.' + key) + '</p>' +
+          '<p class="text-xs text-muted">' + t('settings.notifications.' + key + 'Desc') + '</p></div>' +
+          UI.switchToggle(notifs[key], 'data-notif="' + key + '"') + '</div>'
+        ).join('') +
+        '</div>';
+
+      const el = document.getElementById('page');
+      el.innerHTML =
+        UI.pageHeader({
+          title: t('settings.title'),
+          subtitle: t('settings.subtitle'),
+          crumbs: [{ label: t('appNav.dashboard'), href: 'app.html', icon: 'dashboard' }, { label: t('settings.title') }],
+        }) +
+        '<div class="surface-card rounded-2xl border p-5 md:p-6">' +
+        UI.tabs(
+          [
+            { label: t('settings.tabs.profile'), icon: 'user', content: profileTab },
+            { label: t('settings.tabs.publication'), icon: 'file-text', content: publicationTab },
+            { label: t('settings.tabs.notifications'), icon: 'bell', content: notificationsTab },
+          ],
+          tab
+        ) +
+        '</div>' +
+        '<p class="mt-4 inline-flex items-center gap-2 text-xs text-muted">' + icon('info', { size: 14 }) + ' ' + t('auth.demoHint') + '</p>';
+
+      const profile = el.querySelector('[data-profile]');
+      if (profile) {
+        profile.addEventListener('submit', function (e) {
+          e.preventDefault();
+          Auth.updateProfile({ name: profile.name.value, email: profile.email.value });
+          UI.notify(t('settings.profile.saved'), 'success');
+          Layout.updateTopbar();
+        });
+      }
+
+      const publication = el.querySelector('[data-publication]');
+      if (publication) {
+        publication.addEventListener('submit', function (e) {
+          e.preventDefault();
+          Auth.updateProfile({ publication: publication.publication.value });
+          UI.notify(t('settings.publication.saved'), 'success');
+        });
+      }
+
+      el.querySelectorAll('[data-notif]').forEach((btn) =>
+        btn.addEventListener('click', function () {
+          const key = this.getAttribute('data-notif');
+          notifs[key] = !notifs[key];
+          UI.notify(t('settings.saved'), 'success');
+          window.renderPage();
+        })
+      );
+    };
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

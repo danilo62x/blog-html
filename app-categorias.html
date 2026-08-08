@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>Categorias — Diário de Bordo</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/bl.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="app">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    const COLORS = ['brand', 'success', 'warning', 'error', 'gray'];
+    let editing = null;
+    let form = { name: '', description: '', color: 'brand' };
+
+    window.renderPage = function () {
+      const t = UI.t, icon = UI.icon, esc = UI.esc;
+      const st = BL.get();
+      document.title = t('appNav.categories') + ' · ' + t('brand');
+      const input = 'h-10 w-full rounded-lg border border-themed bg-transparent px-3 text-sm text-body focus-ring';
+
+      const cards = st.categories.map(function (row) {
+        const count = Query.countByCategory(st.posts, row.id);
+        return '<article class="surface-card rounded-2xl border border-themed p-5 shadow-theme-sm">' +
+          '<div class="flex items-start justify-between gap-3">' + UI.badge(esc(row.name), row.color) +
+          '<span class="text-xs text-muted">' + t('home.postCount', { count: count }) + '</span></div>' +
+          '<p class="mt-3 text-sm text-muted">' + esc(row.description) + '</p>' +
+          '<p class="mt-3 text-xs text-muted">/categoria/' + esc(row.slug) + '</p>' +
+          '<div class="mt-4 flex gap-2 border-t border-themed pt-4">' +
+          '<button type="button" data-edit="' + row.id + '" class="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-lg border border-themed text-sm font-medium text-body transition hover:bg-gray-50 dark:hover:bg-gray-800">' + icon('edit', { size: 15 }) + t('common.edit') + '</button>' +
+          '<button type="button" data-remove="' + row.id + '"' + (count > 0 ? ' disabled title="' + t('categories.cannotRemove') + '"' : '') +
+          ' class="flex h-9 w-9 items-center justify-center rounded-lg border border-themed text-muted transition hover:text-error-500 disabled:opacity-40" aria-label="' + t('common.remove') + '">' + icon('trash', { size: 15 }) + '</button>' +
+          '</div></article>';
+      }).join('');
+
+      const modalBody =
+        '<div class="space-y-4">' +
+        '<label class="block space-y-1.5"><span class="block text-sm font-medium text-heading">' + t('categories.form.name') + '</span>' +
+        '<input data-form="name" value="' + esc(form.name) + '" class="' + input + '"/></label>' +
+        '<label class="block space-y-1.5"><span class="block text-sm font-medium text-heading">' + t('categories.form.description') + '</span>' +
+        '<textarea data-form="description" rows="3" class="focus-ring w-full rounded-lg border border-themed bg-transparent px-3 py-2 text-sm text-body">' + esc(form.description) + '</textarea></label>' +
+        '<div class="space-y-1.5"><span class="block text-sm font-medium text-heading">' + t('categories.form.color') + '</span>' +
+        '<div class="flex flex-wrap gap-2">' +
+        COLORS.map((color) => '<button type="button" data-color="' + color + '">' + UI.badge(color, color, { variant: form.color === color ? 'solid' : 'soft' }) + '</button>').join('') +
+        '</div></div></div>';
+
+      const modalFooter =
+        '<button type="button" data-modal-close class="h-10 rounded-lg border border-themed px-4 text-sm font-medium text-body">' + t('common.cancel') + '</button>' +
+        '<button type="button" data-save class="h-10 rounded-lg bg-brand-500 px-5 text-sm font-medium text-white disabled:opacity-40"' + (form.name.trim() ? '' : ' disabled') + '>' + t('common.save') + '</button>';
+
+      const el = document.getElementById('page');
+      el.innerHTML =
+        UI.pageHeader({
+          title: t('categories.title'),
+          subtitle: t('categories.subtitle'),
+          action: '<button type="button" data-new class="inline-flex h-10 items-center gap-2 rounded-lg bg-brand-500 px-4 text-sm font-medium text-white transition hover:bg-brand-600">' + icon('plus', { size: 16 }) + t('categories.new') + '</button>',
+        }) +
+        '<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">' + cards + '</div>' +
+        UI.modal('category-modal', {
+          title: editing ? t('categories.editTitle') : t('categories.newTitle'),
+          body: modalBody,
+          footer: modalFooter,
+        });
+
+      el.querySelector('[data-new]').addEventListener('click', function () {
+        editing = null;
+        form = { name: '', description: '', color: 'brand' };
+        window.renderPage();
+        UI.openModal('category-modal');
+      });
+
+      el.querySelectorAll('[data-edit]').forEach((btn) =>
+        btn.addEventListener('click', function () {
+          const row = BL.get().categories.find((c) => c.id === Number(this.getAttribute('data-edit')));
+          editing = row;
+          form = { name: row.name, description: row.description, color: row.color };
+          window.renderPage();
+          UI.openModal('category-modal');
+        })
+      );
+
+      el.querySelectorAll('[data-remove]').forEach((btn) =>
+        btn.addEventListener('click', function () {
+          BL.removeCategory(Number(this.getAttribute('data-remove')));
+          UI.notify(t('categories.removed'), 'success');
+          window.renderPage();
+        })
+      );
+
+      el.querySelectorAll('[data-form]').forEach((node) =>
+        node.addEventListener('input', function () {
+          form[this.getAttribute('data-form')] = this.value;
+          const save = el.querySelector('[data-save]');
+          if (save) save.disabled = !form.name.trim();
+        })
+      );
+
+      el.querySelectorAll('[data-color]').forEach((btn) =>
+        btn.addEventListener('click', function () {
+          form.color = this.getAttribute('data-color');
+          window.renderPage();
+          UI.openModal('category-modal');
+        })
+      );
+
+      el.querySelector('[data-save]').addEventListener('click', function () {
+        if (!form.name.trim()) return;
+        if (editing) {
+          BL.updateCategory(editing.id, { name: form.name, description: form.description, color: form.color, slug: Query.slugify(form.name) });
+          UI.notify(t('categories.updated'), 'success');
+        } else {
+          BL.addCategory({
+            name: form.name,
+            description: form.description,
+            color: form.color,
+            slug: Query.slugify(form.name) || 'categoria-' + Date.now(),
+          });
+          UI.notify(t('categories.created'), 'success');
+        }
+        editing = null;
+        form = { name: '', description: '', color: 'brand' };
+        window.renderPage();
+      });
+    };
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

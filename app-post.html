@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>Editor de post — Diário de Bordo</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/bl.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="app">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    const PARAM_ID = new URLSearchParams(window.location.search).get('id');
+    const EXISTING_ID = PARAM_ID ? Number(PARAM_ID) : null;
+
+    const EMPTY_DRAFT = {
+      id: null,
+      title: '',
+      slug: '',
+      excerpt: '',
+      blocks: [{ type: 'paragraph', text: '' }],
+      cover: '',
+      categoryId: 1,
+      authorId: 1,
+      tags: [],
+      status: 'rascunho',
+      publishedAt: new Date().toISOString(),
+      featured: false,
+      seoTitle: '',
+      seoDescription: '',
+      seoKeywords: [],
+    };
+
+    let draft = JSON.parse(JSON.stringify(EMPTY_DRAFT));
+    let dirty = false;
+    let tab = 0;
+    let existing = null;
+
+    function loadDraft() {
+      const post = EXISTING_ID != null ? Query.postById(BL.get().posts, EXISTING_ID) : undefined;
+      existing = post || null;
+      if (!post) return;
+      draft = {
+        id: post.id,
+        title: post.title,
+        slug: post.slug,
+        excerpt: post.excerpt,
+        blocks: post.blocks.map((b) => ({ ...b })),
+        cover: post.cover,
+        categoryId: post.categoryId,
+        authorId: post.authorId,
+        tags: [...post.tags],
+        status: post.status,
+        publishedAt: post.publishedAt,
+        featured: post.featured,
+        seoTitle: post.seo.title,
+        seoDescription: post.seo.description,
+        seoKeywords: [...post.seo.keywords],
+      };
+      dirty = false;
+    }
+
+    function markDirty() {
+      if (dirty) return;
+      dirty = true;
+      const slot = document.querySelector('[data-dirty]');
+      if (slot) slot.innerHTML = UI.badge(UI.t('editor.unsaved'), 'warning');
+    }
+
+    window.onTabChange = function (index) {
+      tab = index;
+      window.renderPage();
+    };
+
+    function save(status) {
+      const t = UI.t;
+      const slug = draft.slug || Query.slugify(draft.title) || 'post-' + Date.now();
+      const nextStatus = status || draft.status;
+      const readingMinutes = Query.estimateReadingMinutes({ blocks: draft.blocks });
+      const payload = {
+        slug: slug,
+        title: draft.title || t('editor.untitled'),
+        excerpt: draft.excerpt,
+        blocks: draft.blocks.map((b) => ({ ...b })),
+        cover: draft.cover || Data.blogImage(slug),
+        categoryId: draft.categoryId,
+        authorId: draft.authorId,
+        tags: [...draft.tags],
+        status: nextStatus,
+        publishedAt:
+          nextStatus === 'publicado' && draft.status !== 'publicado' ? new Date().toISOString() : draft.publishedAt,
+        readingMinutes: readingMinutes,
+        featured: draft.featured,
+        seo: {
+          title: draft.seoTitle || draft.title,
+          description: draft.seoDescription || draft.excerpt,
+          keywords: [...draft.seoKeywords],
+        },
+      };
+
+      if (existing) {
+        BL.updatePost(existing.id, payload);
+        draft.status = nextStatus;
+        draft.publishedAt = payload.publishedAt;
+        dirty = false;
+        UI.notify(t('editor.saved'), 'success');
+        window.renderPage();
+      } else {
+        const created = BL.addPost({ ...payload, views: 0 });
+        UI.notify(t('editor.created'), 'success');
+        window.location.replace('app-post.html?id=' + created.id);
+      }
+    }
+
+    window.renderPage = function () {
+      const t = UI.t, icon = UI.icon, esc = UI.esc;
+      const st = BL.get();
+      document.title = (existing ? t('editor.editTitle') : t('editor.newTitle')) + ' · ' + t('brand');
+
+      const input = 'h-10 w-full rounded-lg border border-themed bg-transparent px-3 text-sm text-body focus-ring';
+      const area = 'focus-ring w-full rounded-lg border border-themed bg-transparent px-3 py-2 text-sm text-body';
+      const label = 'block text-sm font-medium text-heading';
+      const readingMinutes = Query.estimateReadingMinutes({ blocks: draft.blocks });
+
+      // --- Aba: Conteúdo ---
+      const contentTab =
+        '<div class="space-y-5">' +
+        '<label class="block space-y-1.5"><span class="' + label + '">' + t('editor.fields.title') + '</span>' +
+        '<input data-field="title" value="' + esc(draft.title) + '" class="' + input + ' text-base font-semibold" placeholder="' + t('editor.fields.titlePlaceholder') + '"/></label>' +
+        '<label class="block space-y-1.5"><span class="' + label + '">' + t('editor.fields.slug') + '</span>' +
+        '<input data-field="slug" value="' + esc(draft.slug) + '" class="' + input + '" placeholder="meu-post"/></label>' +
+        '<label class="block space-y-1.5"><span class="' + label + '">' + t('editor.fields.excerpt') + '</span>' +
+        '<textarea data-field="excerpt" rows="3" class="' + area + '" placeholder="' + t('editor.fields.excerptPlaceholder') + '">' + esc(draft.excerpt) + '</textarea></label>' +
+        '<div><p class="' + label + '">' + t('editor.fields.body') + '</p>' +
+        '<p class="mt-1 text-xs text-muted" data-reading>' + t('editor.readingEstimate', { count: readingMinutes }) + '</p>' +
+        '<div class="mt-3" data-editor-slot>' + UI.blockEditor(draft.blocks) + '</div></div>' +
+        '</div>';
+
+      // --- Aba: Publicação ---
+      const settingsTab =
+        '<div class="max-w-xl space-y-5">' +
+        '<div class="grid gap-5 sm:grid-cols-2">' +
+        '<label class="block space-y-1.5"><span class="' + label + '">' + t('editor.fields.category') + '</span>' +
+        '<select data-field="categoryId" class="' + input + '">' +
+        st.categories.map((c) => '<option value="' + c.id + '"' + (c.id === draft.categoryId ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') +
+        '</select></label>' +
+        '<label class="block space-y-1.5"><span class="' + label + '">' + t('editor.fields.author') + '</span>' +
+        '<select data-field="authorId" class="' + input + '">' +
+        st.authors.map((a) => '<option value="' + a.id + '"' + (a.id === draft.authorId ? ' selected' : '') + '>' + esc(a.name) + '</option>').join('') +
+        '</select></label></div>' +
+        '<label class="block space-y-1.5"><span class="' + label + '">' + t('editor.fields.cover') + '</span>' +
+        '<input data-field="cover" value="' + esc(draft.cover) + '" class="' + input + '" placeholder="https://…"/>' +
+        (draft.cover ? '<img src="' + esc(draft.cover) + '" alt="" class="mt-3 aspect-16/9 rounded-lg object-cover"/>' : '') + '</label>' +
+        '<div class="space-y-1.5"><span class="' + label + '">' + t('editor.fields.tags') + '</span>' +
+        '<div class="flex gap-2"><input data-tag-input class="' + input + '" placeholder="' + t('editor.fields.tagsPlaceholder') + '"/>' +
+        '<button type="button" data-tag-add class="h-10 shrink-0 rounded-lg border border-themed px-4 text-sm font-medium text-body">' + t('common.add') + '</button></div>' +
+        '<div class="flex flex-wrap gap-2 pt-2">' +
+        draft.tags.map((tag) => '<button type="button" data-tag-remove="' + esc(tag) + '">' + UI.badge(esc(tag), 'gray', { icon: 'x' }) + '</button>').join('') +
+        '</div></div>' +
+        '<div class="grid gap-5 sm:grid-cols-2">' +
+        '<label class="block space-y-1.5"><span class="' + label + '">' + t('editor.fields.status') + '</span>' +
+        '<select data-field="status" class="' + input + '">' +
+        ['rascunho', 'agendado', 'publicado'].map((s) => '<option value="' + s + '"' + (s === draft.status ? ' selected' : '') + '>' + t('postStatuses.' + s) + '</option>').join('') +
+        '</select></label>' +
+        '<label class="block space-y-1.5"><span class="' + label + '">' + t('editor.fields.publishedAt') + '</span>' +
+        '<input type="date" data-field="publishedAt" value="' + draft.publishedAt.slice(0, 10) + '" class="' + input + '"/></label></div>' +
+        '<label class="flex cursor-pointer items-center gap-2 text-sm text-body">' +
+        '<input type="checkbox" data-field="featured"' + (draft.featured ? ' checked' : '') + ' class="h-4 w-4 rounded border-themed accent-brand-500"/>' + t('editor.fields.featured') + '</label>' +
+        '</div>';
+
+      // --- Aba: SEO ---
+      const seoTab =
+        '<div class="max-w-xl space-y-5">' +
+        '<label class="block space-y-1.5"><span class="' + label + '">' + t('editor.fields.seoTitle') + '</span>' +
+        '<input data-field="seoTitle" value="' + esc(draft.seoTitle) + '" class="' + input + '" placeholder="' + esc(draft.title) + '"/>' +
+        '<span class="block text-xs text-muted" data-count="seoTitle">' + t('editor.charCount', { count: (draft.seoTitle || draft.title).length, max: 60 }) + '</span></label>' +
+        '<label class="block space-y-1.5"><span class="' + label + '">' + t('editor.fields.seoDescription') + '</span>' +
+        '<textarea data-field="seoDescription" rows="3" class="' + area + '" placeholder="' + esc(draft.excerpt) + '">' + esc(draft.seoDescription) + '</textarea>' +
+        '<span class="block text-xs text-muted" data-count="seoDescription">' + t('editor.charCount', { count: (draft.seoDescription || draft.excerpt).length, max: 160 }) + '</span></label>' +
+        '<label class="block space-y-1.5"><span class="' + label + '">' + t('editor.fields.seoKeywords') + '</span>' +
+        '<input data-field="seoKeywords" value="' + esc(draft.seoKeywords.join(', ')) + '" class="' + input + '" placeholder="cache, performance"/></label>' +
+        '<div class="rounded-xl border border-themed p-4"><p class="text-xs uppercase tracking-wider text-muted">' + t('editor.serpPreview') + '</p>' +
+        '<p class="mt-2 text-base text-brand-600 dark:text-brand-400">' + esc(draft.seoTitle || draft.title || t('editor.untitled')) + '</p>' +
+        '<p class="text-xs text-success-600">diariodebordo.com/post/' + esc(draft.slug || 'slug') + '</p>' +
+        '<p class="mt-1 text-sm text-muted">' + esc(draft.seoDescription || draft.excerpt) + '</p></div>' +
+        '</div>';
+
+      // --- Aba: Prévia ---
+      const previewTab =
+        '<article class="mx-auto max-w-2xl">' +
+        '<h1 class="text-title-sm font-bold text-heading">' + esc(draft.title || t('editor.untitled')) + '</h1>' +
+        (draft.excerpt ? '<p class="mt-3 text-lg text-muted">' + esc(draft.excerpt) + '</p>' : '') +
+        (draft.cover ? '<img src="' + esc(draft.cover) + '" alt="" class="mt-6 aspect-16/9 w-full rounded-2xl object-cover"/>' : '') +
+        '<div class="mt-8">' + UI.postBody(draft.blocks) + '</div></article>';
+
+      const tabsMarkup = UI.tabs(
+        [
+          { label: t('editor.tabs.content'), icon: 'file-text', content: contentTab },
+          { label: t('editor.tabs.settings'), icon: 'settings', content: settingsTab },
+          { label: t('editor.tabs.seo'), icon: 'search', content: seoTab },
+          { label: t('editor.tabs.preview'), icon: 'eye', content: previewTab },
+        ],
+        tab
+      );
+
+      const action =
+        '<div class="flex flex-wrap items-center gap-2">' +
+        '<span data-dirty>' + (dirty ? UI.badge(t('editor.unsaved'), 'warning') : '') + '</span>' +
+        UI.postPill(draft.status) +
+        '<button type="button" data-save class="inline-flex h-10 items-center gap-2 rounded-lg border border-themed px-4 text-sm font-medium text-body transition hover:bg-gray-50 dark:hover:bg-gray-800">' + icon('check', { size: 16 }) + t('common.save') + '</button>' +
+        '<button type="button" data-publish class="inline-flex h-10 items-center gap-2 rounded-lg bg-brand-500 px-4 text-sm font-medium text-white transition hover:bg-brand-600">' + icon('rocket', { size: 16 }) + t('editor.publish') + '</button>' +
+        '</div>';
+
+      const el = document.getElementById('page');
+      el.innerHTML =
+        UI.pageHeader({
+          title: existing ? t('editor.editTitle') : t('editor.newTitle'),
+          subtitle: existing ? '/' + existing.slug : t('editor.newSubtitle'),
+          crumbs: [{ label: t('appNav.posts'), href: 'app-posts.html', icon: 'file-text' }, { label: existing ? t('editor.editTitle') : t('editor.newTitle') }],
+          action: action,
+        }) +
+        '<div class="surface-card rounded-2xl border p-5 md:p-6">' + tabsMarkup + '</div>';
+
+      wireEditor(el);
+    };
+
+    function updateReading() {
+      const slot = document.querySelector('[data-reading]');
+      if (slot) slot.textContent = UI.t('editor.readingEstimate', { count: Query.estimateReadingMinutes({ blocks: draft.blocks }) });
+    }
+
+    function refreshBlocks() {
+      const slot = document.querySelector('[data-editor-slot]');
+      if (!slot) return;
+      slot.innerHTML = UI.blockEditor(draft.blocks);
+      updateReading();
+    }
+
+    function wireEditor(el) {
+      const t = UI.t;
+
+      el.querySelector('[data-save]').addEventListener('click', () => save());
+      el.querySelector('[data-publish]').addEventListener('click', () => save('publicado'));
+
+      // ---- Campos simples (sem re-render, para não perder o foco) ----
+      el.querySelectorAll('[data-field]').forEach(function (node) {
+        const key = node.getAttribute('data-field');
+        const evt = node.tagName === 'SELECT' || node.type === 'checkbox' || node.type === 'date' ? 'change' : 'input';
+        node.addEventListener(evt, function () {
+          markDirty();
+          if (key === 'categoryId' || key === 'authorId') draft[key] = Number(this.value);
+          else if (key === 'featured') draft.featured = this.checked;
+          else if (key === 'publishedAt') draft.publishedAt = new Date(this.value).toISOString();
+          else if (key === 'seoKeywords') draft.seoKeywords = this.value.split(',').map((s) => s.trim()).filter(Boolean);
+          else if (key === 'slug') draft.slug = Query.slugify(this.value);
+          else if (key === 'title') {
+            draft.title = this.value;
+            if (!draft.slug) {
+              draft.slug = Query.slugify(this.value);
+              const slugInput = el.querySelector('[data-field="slug"]');
+              if (slugInput) slugInput.value = draft.slug;
+            }
+          } else draft[key] = this.value;
+
+          if (key === 'seoTitle' || key === 'title') {
+            const c = el.querySelector('[data-count="seoTitle"]');
+            if (c) c.textContent = t('editor.charCount', { count: (draft.seoTitle || draft.title).length, max: 60 });
+          }
+          if (key === 'seoDescription' || key === 'excerpt') {
+            const c = el.querySelector('[data-count="seoDescription"]');
+            if (c) c.textContent = t('editor.charCount', { count: (draft.seoDescription || draft.excerpt).length, max: 160 });
+          }
+          if (key === 'status') window.renderPage();
+        });
+      });
+
+      // ---- Tags ----
+      const tagInput = el.querySelector('[data-tag-input]');
+      const addTag = function () {
+        const value = tagInput.value.trim();
+        if (!value || draft.tags.includes(value)) return;
+        draft.tags = [...draft.tags, value];
+        markDirty();
+        window.renderPage();
+      };
+      if (tagInput) {
+        el.querySelector('[data-tag-add]').addEventListener('click', addTag);
+        tagInput.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            addTag();
+          }
+        });
+      }
+      el.querySelectorAll('[data-tag-remove]').forEach((btn) =>
+        btn.addEventListener('click', function () {
+          const tag = this.getAttribute('data-tag-remove');
+          draft.tags = draft.tags.filter((x) => x !== tag);
+          markDirty();
+          window.renderPage();
+        })
+      );
+
+      wireBlocks(el);
+    }
+
+    // Delegação para o editor de blocos (o slot é re-renderizado sozinho).
+    function wireBlocks(el) {
+      const slot = el.querySelector('[data-editor-slot]');
+      if (!slot || slot.dataset.wired === 'true') return;
+      slot.dataset.wired = 'true';
+
+      slot.addEventListener('input', function (e) {
+        const field = e.target.closest('[data-block-field]');
+        if (field) {
+          const i = Number(field.getAttribute('data-block-field'));
+          draft.blocks[i][field.getAttribute('data-field')] = field.value;
+          markDirty();
+          updateReading();
+          return;
+        }
+        const item = e.target.closest('[data-block-item]');
+        if (item) {
+          const i = Number(item.getAttribute('data-block-item'));
+          const j = Number(item.getAttribute('data-item-index'));
+          draft.blocks[i].items[j] = item.value;
+          markDirty();
+          updateReading();
+        }
+      });
+
+      slot.addEventListener('change', function (e) {
+        const typeSelect = e.target.closest('[data-block-type]');
+        if (typeSelect) {
+          const i = Number(typeSelect.getAttribute('data-block-type'));
+          draft.blocks[i] = UI.emptyBlock(typeSelect.value);
+          markDirty();
+          refreshBlocks();
+          return;
+        }
+        // Atualiza a prévia da imagem quando a URL muda.
+        const field = e.target.closest('[data-block-field]');
+        if (field && field.getAttribute('data-field') === 'src') refreshBlocks();
+      });
+
+      slot.addEventListener('click', function (e) {
+        const move = e.target.closest('[data-block-move]');
+        if (move) {
+          const i = Number(move.getAttribute('data-block-move'));
+          const target = i + Number(move.getAttribute('data-dir'));
+          if (target < 0 || target >= draft.blocks.length) return;
+          const swap = draft.blocks[i];
+          draft.blocks[i] = draft.blocks[target];
+          draft.blocks[target] = swap;
+          markDirty();
+          refreshBlocks();
+          return;
+        }
+        const remove = e.target.closest('[data-block-remove]');
+        if (remove) {
+          const i = Number(remove.getAttribute('data-block-remove'));
+          draft.blocks = draft.blocks.filter((_, k) => k !== i);
+          if (!draft.blocks.length) draft.blocks = [{ type: 'paragraph', text: '' }];
+          markDirty();
+          refreshBlocks();
+          return;
+        }
+        const add = e.target.closest('[data-block-add]');
+        if (add) {
+          draft.blocks = [...draft.blocks, UI.emptyBlock(add.getAttribute('data-block-add'))];
+          markDirty();
+          refreshBlocks();
+          return;
+        }
+        const itemAdd = e.target.closest('[data-block-item-add]');
+        if (itemAdd) {
+          const i = Number(itemAdd.getAttribute('data-block-item-add'));
+          draft.blocks[i].items = [...(draft.blocks[i].items || []), ''];
+          markDirty();
+          refreshBlocks();
+          return;
+        }
+        const itemRemove = e.target.closest('[data-block-item-remove]');
+        if (itemRemove) {
+          const i = Number(itemRemove.getAttribute('data-block-item-remove'));
+          const j = Number(itemRemove.getAttribute('data-item-index'));
+          draft.blocks[i].items = (draft.blocks[i].items || []).filter((_, k) => k !== j);
+          markDirty();
+          refreshBlocks();
+        }
+      });
+    }
+
+    loadDraft();
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

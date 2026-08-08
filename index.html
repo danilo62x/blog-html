@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>Diário de Bordo</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/bl.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="public">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    window.renderPage = function () {
+      const t = UI.t, icon = UI.icon, esc = UI.esc;
+      const st = BL.get();
+      const posts = st.posts;
+
+      const hero = Query.featuredPost(posts);
+      const live = Query.livePosts(posts);
+      const latest = live.filter((p) => !hero || p.id !== hero.id).slice(0, 6);
+      const popular = Query.mostRead(posts, 5);
+      const tags = Query.tagCounts(posts).slice(0, 12);
+      const heroAuthor = hero ? Query.authorById(st.authors, hero.authorId) : undefined;
+      const heroCategory = hero ? Query.categoryById(st.categories, hero.categoryId) : undefined;
+
+      const heroSection = hero
+        ? '<section class="grid gap-8 lg:grid-cols-2 lg:items-center">' +
+          '<a href="post.html?slug=' + encodeURIComponent(hero.slug) + '" class="group block overflow-hidden rounded-2xl">' +
+          '<img src="' + esc(hero.cover) + '" alt="' + esc(hero.title) + '" class="aspect-16/10 w-full object-cover transition duration-500 group-hover:scale-105"/></a>' +
+          '<div>' +
+          (heroCategory ? '<a href="categoria.html?slug=' + encodeURIComponent(heroCategory.slug) + '">' + UI.badge(esc(heroCategory.name), heroCategory.color) + '</a>' : '') +
+          '<h1 class="mt-4 text-title-sm font-bold text-heading sm:text-title-md"><a href="post.html?slug=' + encodeURIComponent(hero.slug) + '" class="transition hover:text-brand-600">' + esc(hero.title) + '</a></h1>' +
+          '<p class="mt-4 text-base text-muted sm:text-lg">' + esc(hero.excerpt) + '</p>' +
+          '<div class="mt-6 flex flex-wrap items-center gap-4">' +
+          (heroAuthor
+            ? '<a href="autor.html?slug=' + encodeURIComponent(heroAuthor.slug) + '" class="flex items-center gap-3"><img src="' + esc(heroAuthor.avatar) + '" alt="" class="h-10 w-10 rounded-full object-cover"/>' +
+              '<div><p class="text-sm font-medium text-heading">' + esc(heroAuthor.name) + '</p>' +
+              '<p class="text-xs text-muted">' + UI.fmtDate(hero.publishedAt) + ' · ' + t('post.readingTime', { count: hero.readingMinutes }) + '</p></div></a>'
+            : '') +
+          '<a href="post.html?slug=' + encodeURIComponent(hero.slug) + '" class="ml-auto inline-flex h-11 items-center gap-2 rounded-xl bg-brand-500 px-5 text-sm font-medium text-white transition hover:bg-brand-600">' + t('home.readPost') + icon('arrow-right', { size: 16 }) + '</a>' +
+          '</div></div></section>'
+        : '';
+
+      const categoriesSection =
+        '<section class="mt-14"><div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">' +
+        st.categories.map((c) =>
+          '<a href="categoria.html?slug=' + encodeURIComponent(c.slug) + '" class="surface-card rounded-2xl border border-themed p-5 transition hover:shadow-theme-md">' +
+          UI.badge(esc(c.name), c.color) +
+          '<p class="mt-3 line-clamp-2 text-sm text-muted">' + esc(c.description) + '</p>' +
+          '<p class="mt-3 text-xs text-muted">' + t('home.postCount', { count: Query.countByCategory(posts, c.id) }) + '</p></a>'
+        ).join('') +
+        '</div></section>';
+
+      const latestSection =
+        '<div class="mt-14 grid gap-10 lg:grid-cols-3"><section class="lg:col-span-2">' +
+        '<h2 class="text-title-sm font-bold text-heading">' + t('home.latest') + '</h2>' +
+        '<div class="mt-6 grid gap-6 sm:grid-cols-2">' + latest.map((p) => UI.postCard(p)).join('') + '</div>' +
+        '<div class="mt-8"><a href="arquivo.html" class="inline-flex h-11 items-center gap-2 rounded-xl border border-themed px-5 text-sm font-medium text-body transition hover:bg-gray-50 dark:hover:bg-gray-800">' + t('home.seeArchive') + icon('arrow-right', { size: 16 }) + '</a></div>' +
+        '</section>' +
+        '<aside class="space-y-8">' +
+        '<section class="surface-card rounded-2xl border border-themed p-5"><h2 class="text-base font-bold text-heading">' + t('home.mostRead') + '</h2><ul class="mt-4 space-y-4">' +
+        popular.map((p, i) =>
+          '<li class="flex gap-3"><span class="text-lg font-bold text-brand-500">' + String(i + 1).padStart(2, '0') + '</span>' +
+          '<div class="min-w-0"><a href="post.html?slug=' + encodeURIComponent(p.slug) + '" class="line-clamp-2 text-sm font-semibold text-heading transition hover:text-brand-600">' + esc(p.title) + '</a>' +
+          '<p class="mt-1 text-xs text-muted">' + t('home.views', { count: p.views, formatted: UI.fmtNumber(p.views) }) + '</p></div></li>'
+        ).join('') +
+        '</ul></section>' +
+        '<section class="surface-card rounded-2xl border border-themed p-5"><h2 class="text-base font-bold text-heading">' + t('home.tags') + '</h2>' +
+        '<div class="mt-4 flex flex-wrap gap-2">' +
+        tags.map((row) => '<a href="busca.html?q=' + encodeURIComponent(row.tag) + '">' + UI.badge(esc(row.tag) + ' · ' + row.count, 'gray') + '</a>').join('') +
+        '</div></section>' +
+        UI.newsletter(true) +
+        '</aside></div>';
+
+      document.getElementById('page').innerHTML =
+        '<div class="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">' +
+        heroSection + categoriesSection + latestSection +
+        '<div class="mt-14">' + UI.newsletter(false) + '</div>' +
+        '</div>';
+    };
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

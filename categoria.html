@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>Categoria — Diário de Bordo</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/bl.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="public">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    const SLUG = new URLSearchParams(window.location.search).get('slug') || '';
+    const PER_PAGE = 6;
+    let page = 1;
+
+    window.onPageChange = function (next) {
+      page = next;
+      window.renderPage();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    window.renderPage = function () {
+      const t = UI.t, esc = UI.esc;
+      const st = BL.get();
+      const category = Query.categoryBySlug(st.categories, SLUG);
+      const el = document.getElementById('page');
+
+      if (!category) {
+        document.title = t('category.notFoundTitle') + ' · ' + t('brand');
+        el.innerHTML =
+          '<div class="mx-auto max-w-3xl px-4 py-24 sm:px-6 lg:px-8">' +
+          UI.emptyState({
+            icon: 'tag',
+            title: t('category.notFoundTitle'),
+            description: t('category.notFoundDesc'),
+            action: '<a href="index.html" class="inline-flex h-11 items-center gap-2 rounded-lg bg-brand-500 px-5 text-sm font-medium text-white">' + t('post.backHome') + '</a>',
+          }) +
+          '</div>';
+        return;
+      }
+
+      document.title = category.name + ' · ' + t('brand');
+
+      const rows = Query.postsOfCategory(st.posts, category.id);
+      const total = Query.pageCount(rows.length, PER_PAGE);
+      const current = Math.min(page, total);
+      const visible = Query.paginate(rows, current, PER_PAGE);
+
+      const nav = st.categories.map((c) =>
+        '<a href="categoria.html?slug=' + encodeURIComponent(c.slug) + '" class="h-9 rounded-lg px-4 text-sm font-medium leading-9 transition ' +
+        (c.id === category.id ? 'bg-brand-500 text-white' : 'border border-themed text-body hover:bg-gray-50 dark:hover:bg-gray-800') +
+        '">' + esc(c.name) + '</a>'
+      ).join('');
+
+      const list = visible.length === 0
+        ? '<div class="mt-10">' + UI.emptyState({ icon: 'file-text', title: t('category.emptyTitle'), description: t('category.emptyDesc') }) + '</div>'
+        : '<div class="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">' + visible.map((p) => UI.postCard(p)).join('') + '</div>';
+
+      el.innerHTML =
+        '<div class="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">' +
+        '<header class="max-w-2xl">' + UI.badge(t('category.eyebrow'), category.color) +
+        '<h1 class="mt-3 text-title-sm font-bold text-heading sm:text-title-md">' + esc(category.name) + '</h1>' +
+        '<p class="mt-3 text-muted">' + esc(category.description) + '</p>' +
+        '<p class="mt-2 text-sm text-muted">' + t('home.postCount', { count: rows.length }) + '</p></header>' +
+        '<nav class="mt-8 flex flex-wrap gap-2">' + nav + '</nav>' +
+        list +
+        (total > 1 ? '<div class="mt-10">' + UI.pageNav(current, total) + '</div>' : '') +
+        '</div>';
+    };
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

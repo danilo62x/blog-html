@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>Visão geral — Diário de Bordo</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="https://cdn.jsdelivr.net/npm/apexcharts@3.49.1/dist/apexcharts.min.js"></script>
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/bl.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="app">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    let charts = [];
+
+    window.renderPage = function () {
+      const t = UI.t, icon = UI.icon, esc = UI.esc;
+      const st = BL.get();
+      document.title = t('appNav.dashboard') + ' · ' + t('brand');
+
+      const views = Query.totalViews(st.posts);
+      const monthPosts = Query.postsThisMonth(st.posts);
+      const pending = Query.pendingCount(st.comments);
+      const drafts = Query.draftCount(st.posts);
+      const popular = Query.mostRead(st.posts, 5);
+      const scheduled = Query.scheduledPosts(st.posts);
+      const queue = Query.commentsByStatus(st.comments, 'pendente').slice(0, 5);
+
+      const header = UI.pageHeader({
+        title: t('dashboard.title'),
+        subtitle: t('dashboard.subtitle'),
+        action: '<a href="app-post.html" class="inline-flex h-10 items-center gap-2 rounded-lg bg-brand-500 px-4 text-sm font-medium text-white transition hover:bg-brand-600">' + icon('plus', { size: 16 }) + t('dashboard.newPost') + '</a>',
+      });
+
+      const kpis =
+        '<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">' +
+        UI.kpiCard({ title: t('dashboard.kpi.views'), value: UI.fmtCompact(views), icon: 'eye', accent: 'brand', hint: t('dashboard.kpi.viewsHint'), trend: 'up', trendValue: '+12%' }) +
+        UI.kpiCard({ title: t('dashboard.kpi.posts'), value: monthPosts, icon: 'file-text', accent: 'success', hint: t('dashboard.kpi.postsHint', { count: drafts }) }) +
+        UI.kpiCard({ title: t('dashboard.kpi.pending'), value: pending, icon: 'message-circle', accent: 'warning', hint: t('dashboard.kpi.pendingHint') }) +
+        UI.kpiCard({ title: t('dashboard.kpi.subscribers'), value: UI.fmtNumber(Data.NEWSLETTER_COUNT), icon: 'mail', accent: 'info', hint: t('dashboard.kpi.subscribersHint'), trend: 'up', trendValue: '+640' }) +
+        '</div>';
+
+      const chartsRow =
+        '<div class="mt-6 grid gap-6 xl:grid-cols-3">' +
+        '<div class="surface-card rounded-2xl border border-themed p-5 shadow-theme-sm md:p-6 xl:col-span-2">' +
+        '<div class="flex flex-wrap items-center justify-between gap-3"><h2 class="text-base font-semibold text-heading">' + t('dashboard.charts.views') + '</h2>' +
+        '<span class="text-xs text-muted">' + t('dashboard.charts.lastMonths', { count: 8 }) + '</span></div>' +
+        '<div class="mt-4" id="chart-views"></div></div>' +
+        '<div class="surface-card rounded-2xl border border-themed p-5 shadow-theme-sm md:p-6">' +
+        '<h2 class="text-base font-semibold text-heading">' + t('dashboard.charts.subscribers') + '</h2>' +
+        '<div class="mt-4" id="chart-subscribers"></div></div>' +
+        '</div>';
+
+      const mostRead =
+        '<div class="surface-card rounded-2xl border border-themed p-5 shadow-theme-sm md:p-6">' +
+        '<div class="flex items-center justify-between"><h2 class="text-base font-semibold text-heading">' + t('dashboard.mostRead') + '</h2>' +
+        '<a href="app-posts.html" class="text-xs font-medium text-brand-600 dark:text-brand-400">' + t('common.viewAll') + '</a></div>' +
+        '<ul class="mt-4 space-y-4">' +
+        popular.map((post, i) => {
+          const author = Query.authorById(st.authors, post.authorId);
+          return '<li class="flex gap-3"><span class="text-lg font-bold text-brand-500">' + String(i + 1).padStart(2, '0') + '</span>' +
+            '<div class="min-w-0 flex-1"><a href="app-post.html?id=' + post.id + '" class="line-clamp-2 text-sm font-medium text-heading transition hover:text-brand-600">' + esc(post.title) + '</a>' +
+            '<p class="mt-0.5 text-xs text-muted">' + UI.fmtNumber(post.views) + ' · ' + esc(author ? author.name : '—') + '</p></div></li>';
+        }).join('') +
+        '</ul></div>';
+
+      const scheduledCard =
+        '<div class="surface-card rounded-2xl border border-themed p-5 shadow-theme-sm md:p-6">' +
+        '<h2 class="text-base font-semibold text-heading">' + t('dashboard.scheduled') + '</h2>' +
+        (scheduled.length === 0
+          ? '<p class="mt-6 text-sm text-muted">' + t('dashboard.noScheduled') + '</p>'
+          : '<ul class="mt-4 space-y-4">' + scheduled.map((post) =>
+              '<li><a href="app-post.html?id=' + post.id + '" class="line-clamp-2 text-sm font-medium text-heading transition hover:text-brand-600">' + esc(post.title) + '</a>' +
+              '<div class="mt-1.5 flex items-center gap-2">' + UI.postPill(post.status) + '<span class="text-xs text-muted">' + UI.fmtDate(post.publishedAt) + '</span></div></li>'
+            ).join('') + '</ul>') +
+        '</div>';
+
+      const moderation =
+        '<div class="surface-card rounded-2xl border border-themed p-5 shadow-theme-sm md:p-6">' +
+        '<div class="flex items-center justify-between"><h2 class="text-base font-semibold text-heading">' + t('dashboard.moderation') + '</h2>' +
+        '<a href="app-comentarios.html" class="text-xs font-medium text-brand-600 dark:text-brand-400">' + t('common.viewAll') + '</a></div>' +
+        (queue.length === 0
+          ? '<p class="mt-6 text-sm text-muted">' + t('dashboard.noPending') + '</p>'
+          : '<ul class="mt-4 divide-y divide-[color:var(--tx-border)]">' + queue.map((comment) => {
+              const post = Query.postById(st.posts, comment.postId);
+              return '<li class="py-3"><div class="flex items-center justify-between gap-2">' +
+                '<p class="truncate text-sm font-medium text-heading">' + esc(comment.author) + '</p>' + UI.commentPill(comment.status) + '</div>' +
+                '<p class="mt-1 line-clamp-2 text-xs text-muted">' + esc(comment.body) + '</p>' +
+                '<p class="mt-1 truncate text-xs text-muted">' + esc(post ? post.title : '—') + '</p></li>';
+            }).join('') + '</ul>') +
+        '</div>';
+
+      document.getElementById('page').innerHTML =
+        header + kpis + chartsRow +
+        '<div class="mt-6 grid gap-6 xl:grid-cols-3">' + mostRead + scheduledCard + moderation + '</div>';
+
+      renderCharts();
+    };
+
+    function renderCharts() {
+      if (typeof ApexCharts === 'undefined') return;
+      charts.forEach((c) => c.destroy());
+      charts = [];
+
+      const t = UI.t;
+      const dark = UIState.get().darkMode;
+      const fg = dark ? '#98a2b3' : '#667085';
+      const grid = dark ? '#1f2937' : '#e4e7ec';
+      const common = {
+        chart: { fontFamily: 'Outfit, sans-serif', foreColor: fg, toolbar: { show: false }, zoom: { enabled: false } },
+        colors: ['#465fff', '#12b76a', '#f79009', '#f04438', '#0ba5ec'],
+        grid: { borderColor: grid, strokeDashArray: 4 },
+        tooltip: { theme: dark ? 'dark' : 'light' },
+        legend: { labels: { colors: fg } },
+        dataLabels: { enabled: false },
+        stroke: { curve: 'smooth', width: 2 },
+      };
+
+      const viewsEl = document.getElementById('chart-views');
+      if (viewsEl) {
+        const c = new ApexCharts(viewsEl, Object.assign({}, common, {
+          chart: Object.assign({}, common.chart, { type: 'area', height: 300 }),
+          series: [{ name: t('dashboard.charts.viewsSeries'), data: Data.VIEWS_SERIES.map((p) => p.value) }],
+          xaxis: { categories: Data.VIEWS_SERIES.map((p) => p.label) },
+          yaxis: { labels: { formatter: (v) => UI.fmtCompact(v) } },
+          fill: { type: 'gradient', gradient: { opacityFrom: 0.4, opacityTo: 0.05 } },
+        }));
+        c.render();
+        charts.push(c);
+      }
+
+      const subsEl = document.getElementById('chart-subscribers');
+      if (subsEl) {
+        const c = new ApexCharts(subsEl, Object.assign({}, common, {
+          chart: Object.assign({}, common.chart, { type: 'bar', height: 300 }),
+          series: [{ name: t('dashboard.charts.subscribersSeries'), data: Data.SUBSCRIBERS_SERIES.map((p) => p.value) }],
+          xaxis: { categories: Data.SUBSCRIBERS_SERIES.map((p) => p.label) },
+          yaxis: { labels: { formatter: (v) => UI.fmtCompact(v) } },
+          plotOptions: { bar: { borderRadius: 6, columnWidth: '55%' } },
+          colors: ['#12b76a'],
+        }));
+        c.render();
+        charts.push(c);
+      }
+    }
+
+    window.onThemeChange = renderCharts;
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

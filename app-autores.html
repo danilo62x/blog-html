@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>Autores — Diário de Bordo</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/bl.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="app">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    let editing = null;
+    let form = { name: '', role: '', bio: '', links: '' };
+
+    window.renderPage = function () {
+      const t = UI.t, icon = UI.icon, esc = UI.esc;
+      const st = BL.get();
+      document.title = t('appNav.authors') + ' · ' + t('brand');
+      const input = 'h-10 w-full rounded-lg border border-themed bg-transparent px-3 text-sm text-body focus-ring';
+
+      const cards = st.authors.map(function (author) {
+        const rows = Query.postsOfAuthor(st.posts, author.id);
+        const views = rows.reduce((sum, p) => sum + p.views, 0);
+        return '<article class="surface-card rounded-2xl border border-themed p-5 shadow-theme-sm">' +
+          '<div class="flex items-center gap-3"><img src="' + esc(author.avatar) + '" alt="' + esc(author.name) + '" class="h-12 w-12 rounded-full object-cover"/>' +
+          '<div class="min-w-0"><p class="truncate text-base font-bold text-heading">' + esc(author.name) + '</p>' +
+          '<p class="truncate text-xs text-brand-600 dark:text-brand-400">' + esc(author.role) + '</p></div></div>' +
+          '<p class="mt-3 line-clamp-3 text-sm text-muted">' + esc(author.bio) + '</p>' +
+          '<div class="mt-4 flex gap-6 border-t border-themed pt-4 text-sm">' +
+          '<div><p class="font-bold text-heading">' + rows.length + '</p><p class="text-xs text-muted">' + t('authors.posts') + '</p></div>' +
+          '<div><p class="font-bold text-heading">' + UI.fmtNumber(views) + '</p><p class="text-xs text-muted">' + t('authors.views') + '</p></div>' +
+          '<a href="autor.html?slug=' + encodeURIComponent(author.slug) + '" class="ml-auto self-center text-xs font-medium text-brand-600 dark:text-brand-400">' + t('authors.viewPublic') + '</a></div>' +
+          '<div class="mt-4 flex gap-2">' +
+          '<button type="button" data-edit="' + author.id + '" class="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-lg border border-themed text-sm font-medium text-body transition hover:bg-gray-50 dark:hover:bg-gray-800">' + icon('edit', { size: 15 }) + t('common.edit') + '</button>' +
+          '<button type="button" data-remove="' + author.id + '"' + (rows.length > 0 ? ' disabled title="' + t('authors.cannotRemove') + '"' : '') +
+          ' class="flex h-9 w-9 items-center justify-center rounded-lg border border-themed text-muted transition hover:text-error-500 disabled:opacity-40" aria-label="' + t('common.remove') + '">' + icon('trash', { size: 15 }) + '</button>' +
+          '</div></article>';
+      }).join('');
+
+      const modalBody =
+        '<div class="grid gap-4 sm:grid-cols-2">' +
+        '<label class="block space-y-1.5"><span class="block text-sm font-medium text-heading">' + t('authors.form.name') + '</span>' +
+        '<input data-form="name" value="' + esc(form.name) + '" class="' + input + '"/></label>' +
+        '<label class="block space-y-1.5"><span class="block text-sm font-medium text-heading">' + t('authors.form.role') + '</span>' +
+        '<input data-form="role" value="' + esc(form.role) + '" class="' + input + '"/></label>' +
+        '<label class="block space-y-1.5 sm:col-span-2"><span class="block text-sm font-medium text-heading">' + t('authors.form.bio') + '</span>' +
+        '<textarea data-form="bio" rows="3" class="focus-ring w-full rounded-lg border border-themed bg-transparent px-3 py-2 text-sm text-body">' + esc(form.bio) + '</textarea></label>' +
+        '<label class="block space-y-1.5 sm:col-span-2"><span class="block text-sm font-medium text-heading">' + t('authors.form.links') + '</span>' +
+        '<textarea data-form="links" rows="3" placeholder="LinkedIn|https://…" class="focus-ring w-full rounded-lg border border-themed bg-transparent px-3 py-2 text-sm text-body">' + esc(form.links) + '</textarea>' +
+        '<span class="block text-xs text-muted">' + t('authors.form.linksHint') + '</span></label>' +
+        '</div>';
+
+      const modalFooter =
+        '<button type="button" data-modal-close class="h-10 rounded-lg border border-themed px-4 text-sm font-medium text-body">' + t('common.cancel') + '</button>' +
+        '<button type="button" data-save class="h-10 rounded-lg bg-brand-500 px-5 text-sm font-medium text-white disabled:opacity-40"' + (form.name.trim() ? '' : ' disabled') + '>' + t('common.save') + '</button>';
+
+      const el = document.getElementById('page');
+      el.innerHTML =
+        UI.pageHeader({
+          title: t('authors.title'),
+          subtitle: t('authors.subtitle'),
+          action: '<button type="button" data-new class="inline-flex h-10 items-center gap-2 rounded-lg bg-brand-500 px-4 text-sm font-medium text-white transition hover:bg-brand-600">' + icon('plus', { size: 16 }) + t('authors.new') + '</button>',
+        }) +
+        '<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">' + cards + '</div>' +
+        UI.modal('author-modal', {
+          title: editing ? t('authors.editTitle') : t('authors.newTitle'),
+          size: 'lg',
+          body: modalBody,
+          footer: modalFooter,
+        });
+
+      el.querySelector('[data-new]').addEventListener('click', function () {
+        editing = null;
+        form = { name: '', role: '', bio: '', links: '' };
+        window.renderPage();
+        UI.openModal('author-modal');
+      });
+
+      el.querySelectorAll('[data-edit]').forEach((btn) =>
+        btn.addEventListener('click', function () {
+          const row = BL.get().authors.find((a) => a.id === Number(this.getAttribute('data-edit')));
+          editing = row;
+          form = {
+            name: row.name,
+            role: row.role,
+            bio: row.bio,
+            links: row.links.map((l) => l.label + '|' + l.url).join('\n'),
+          };
+          window.renderPage();
+          UI.openModal('author-modal');
+        })
+      );
+
+      el.querySelectorAll('[data-remove]').forEach((btn) =>
+        btn.addEventListener('click', function () {
+          BL.removeAuthor(Number(this.getAttribute('data-remove')));
+          UI.notify(t('authors.removed'), 'success');
+          window.renderPage();
+        })
+      );
+
+      el.querySelectorAll('[data-form]').forEach((node) =>
+        node.addEventListener('input', function () {
+          form[this.getAttribute('data-form')] = this.value;
+          const save = el.querySelector('[data-save]');
+          if (save) save.disabled = !form.name.trim();
+        })
+      );
+
+      el.querySelector('[data-save]').addEventListener('click', function () {
+        if (!form.name.trim()) return;
+        const links = form.links
+          .split('\n')
+          .map((line) => line.trim())
+          .filter(Boolean)
+          .map(function (line) {
+            const parts = line.split('|');
+            return { label: (parts[0] || '').trim(), url: (parts[1] || '#').trim() };
+          });
+
+        if (editing) {
+          BL.updateAuthor(editing.id, { name: form.name, role: form.role, bio: form.bio, links: links, slug: Query.slugify(form.name) });
+          UI.notify(t('authors.updated'), 'success');
+        } else {
+          BL.addAuthor({
+            name: form.name,
+            role: form.role,
+            bio: form.bio,
+            links: links,
+            slug: Query.slugify(form.name) || 'autor-' + Date.now(),
+            avatar: Data.blogImage('author-' + (form.name || Date.now()), 120, 120),
+          });
+          UI.notify(t('authors.created'), 'success');
+        }
+        editing = null;
+        form = { name: '', role: '', bio: '', links: '' };
+        window.renderPage();
+      });
+    };
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

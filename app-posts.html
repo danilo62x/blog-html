@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>Posts — Diário de Bordo</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/bl.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="app">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    const STATUSES = ['all', 'publicado', 'agendado', 'rascunho'];
+    const PER_PAGE = 10;
+    const filters = { search: '', status: 'all', categoryId: 'all', authorId: 'all' };
+    let page = 1;
+
+    window.onPageChange = function (next) {
+      page = next;
+      window.renderPage();
+    };
+
+    window.renderPage = function () {
+      const t = UI.t, icon = UI.icon, esc = UI.esc;
+      const st = BL.get();
+      document.title = t('appNav.posts') + ' · ' + t('brand');
+
+      const rows = Query.sortByDate(Query.filterPosts(st.posts, filters));
+      const total = Query.pageCount(rows.length, PER_PAGE);
+      const current = Math.min(page, total);
+      const visible = Query.paginate(rows, current, PER_PAGE);
+
+      const select = 'h-10 rounded-lg border border-themed bg-transparent px-3 text-sm text-body focus-ring';
+      const option = (value, label, active) => '<option value="' + value + '"' + (active ? ' selected' : '') + '>' + label + '</option>';
+
+      const header = UI.pageHeader({
+        title: t('posts.title'),
+        subtitle: t('posts.subtitle'),
+        action: '<a href="app-post.html" class="inline-flex h-10 items-center gap-2 rounded-lg bg-brand-500 px-4 text-sm font-medium text-white transition hover:bg-brand-600">' + icon('plus', { size: 16 }) + t('posts.new') + '</a>',
+      });
+
+      const toolbar =
+        '<div class="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center">' +
+        '<label class="relative w-full lg:max-w-xs"><span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted">' + icon('search', { size: 18 }) + '</span>' +
+        '<input data-filter="search" value="' + esc(filters.search) + '" placeholder="' + t('posts.searchPlaceholder') + '" class="h-10 w-full rounded-lg border border-themed bg-transparent pl-10 pr-3 text-sm text-body focus-ring"/></label>' +
+        '<select data-filter="status" class="' + select + '">' +
+        STATUSES.map((s) => option(s, s === 'all' ? t('posts.allStatuses') : t('postStatuses.' + s), filters.status === s)).join('') + '</select>' +
+        '<select data-filter="categoryId" class="' + select + '">' + option('all', t('posts.allCategories'), filters.categoryId === 'all') +
+        st.categories.map((c) => option(c.id, esc(c.name), filters.categoryId === c.id)).join('') + '</select>' +
+        '<select data-filter="authorId" class="' + select + '">' + option('all', t('posts.allAuthors'), filters.authorId === 'all') +
+        st.authors.map((a) => option(a.id, esc(a.name), filters.authorId === a.id)).join('') + '</select>' +
+        '<span class="text-sm text-muted lg:ml-auto">' + t('posts.count', { count: rows.length }) + '</span></div>';
+
+      const table = visible.length === 0
+        ? UI.emptyState({ icon: 'file-text', title: t('posts.emptyTitle'), description: t('posts.emptyDesc') })
+        : '<div class="surface-card overflow-x-auto rounded-2xl border border-themed shadow-theme-sm">' +
+          '<table class="w-full min-w-[880px] text-sm"><thead><tr class="border-b border-themed text-left text-xs uppercase tracking-wider text-muted">' +
+          '<th class="px-5 py-3 font-medium">' + t('posts.columns.title') + '</th>' +
+          '<th class="px-5 py-3 font-medium">' + t('posts.columns.category') + '</th>' +
+          '<th class="px-5 py-3 font-medium">' + t('posts.columns.author') + '</th>' +
+          '<th class="px-5 py-3 font-medium">' + t('posts.columns.date') + '</th>' +
+          '<th class="px-5 py-3 font-medium">' + t('posts.columns.views') + '</th>' +
+          '<th class="px-5 py-3 font-medium">' + t('common.status') + '</th>' +
+          '<th class="w-36 px-5 py-3"></th></tr></thead>' +
+          '<tbody class="divide-y divide-[color:var(--tx-border)]">' +
+          visible.map((post) => {
+            const category = Query.categoryById(st.categories, post.categoryId);
+            const author = Query.authorById(st.authors, post.authorId);
+            return '<tr>' +
+              '<td class="px-5 py-3"><div class="flex items-center gap-3">' +
+              '<img src="' + esc(post.cover) + '" alt="" loading="lazy" class="h-10 w-14 rounded object-cover"/>' +
+              '<div class="min-w-0"><a href="app-post.html?id=' + post.id + '" class="line-clamp-1 font-medium text-heading transition hover:text-brand-600">' + esc(post.title) + '</a>' +
+              '<p class="line-clamp-1 text-xs text-muted">/' + esc(post.slug) + '</p></div>' +
+              (post.featured ? '<span class="shrink-0">' + icon('star', { size: 14, className: 'text-warning-500' }) + '</span>' : '') +
+              '</div></td>' +
+              '<td class="px-5 py-3">' + (category ? UI.badge(esc(category.name), category.color) : '') + '</td>' +
+              '<td class="px-5 py-3 text-body">' + esc(author ? author.name : '—') + '</td>' +
+              '<td class="px-5 py-3 text-muted">' + UI.fmtDate(post.publishedAt) + '</td>' +
+              '<td class="px-5 py-3 text-muted">' + UI.fmtNumber(post.views) + '</td>' +
+              '<td class="px-5 py-3">' + UI.postPill(post.status) + '</td>' +
+              '<td class="px-5 py-3"><div class="flex justify-end gap-1">' +
+              '<button type="button" data-feature="' + post.id + '" class="flex h-9 w-9 items-center justify-center rounded-lg text-muted transition hover:text-warning-500" aria-label="' + t('posts.toggleFeatured') + '">' + icon('star', { size: 16 }) + '</button>' +
+              '<button type="button" data-publish="' + post.id + '" class="flex h-9 w-9 items-center justify-center rounded-lg text-muted transition hover:text-success-600" aria-label="' + t('posts.togglePublish') + '">' + icon(post.status === 'publicado' ? 'eye-off' : 'check-circle', { size: 16 }) + '</button>' +
+              '<a href="app-post.html?id=' + post.id + '" class="flex h-9 w-9 items-center justify-center rounded-lg text-muted transition hover:text-brand-500" aria-label="' + t('common.edit') + '">' + icon('edit', { size: 16 }) + '</a>' +
+              '<button type="button" data-remove="' + post.id + '" class="flex h-9 w-9 items-center justify-center rounded-lg text-muted transition hover:text-error-500" aria-label="' + t('common.remove') + '">' + icon('trash', { size: 16 }) + '</button>' +
+              '</div></td></tr>';
+          }).join('') +
+          '</tbody></table></div>';
+
+      const el = document.getElementById('page');
+      el.innerHTML = header + toolbar + table + (total > 1 ? '<div class="mt-6">' + UI.pageNav(current, total) + '</div>' : '');
+
+      const search = el.querySelector('[data-filter="search"]');
+      search.addEventListener('input', function () {
+        filters.search = this.value;
+        page = 1;
+        window.renderPage();
+        const next = document.querySelector('[data-filter="search"]');
+        next.focus();
+        next.setSelectionRange(next.value.length, next.value.length);
+      });
+      ['status', 'categoryId', 'authorId'].forEach(function (key) {
+        el.querySelector('[data-filter="' + key + '"]').addEventListener('change', function () {
+          filters[key] = key === 'status' ? this.value : this.value === 'all' ? 'all' : Number(this.value);
+          page = 1;
+          window.renderPage();
+        });
+      });
+
+      el.querySelectorAll('[data-feature]').forEach((btn) =>
+        btn.addEventListener('click', function () {
+          BL.toggleFeatured(Number(this.getAttribute('data-feature')));
+          UI.notify(t('posts.featuredToggled'), 'success');
+          window.renderPage();
+        })
+      );
+      el.querySelectorAll('[data-publish]').forEach((btn) =>
+        btn.addEventListener('click', function () {
+          const id = Number(this.getAttribute('data-publish'));
+          const post = Query.postById(BL.get().posts, id);
+          if (post && post.status === 'publicado') {
+            BL.unpublishPost(id);
+            UI.notify(t('posts.unpublished'), 'success');
+          } else {
+            BL.publishPost(id);
+            UI.notify(t('posts.published'), 'success');
+          }
+          window.renderPage();
+        })
+      );
+      el.querySelectorAll('[data-remove]').forEach((btn) =>
+        btn.addEventListener('click', function () {
+          BL.removePost(Number(this.getAttribute('data-remove')));
+          UI.notify(t('posts.removed'), 'success');
+          window.renderPage();
+        })
+      );
+    };
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

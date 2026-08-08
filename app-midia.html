@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>Biblioteca de mídia — Diário de Bordo</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/bl.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="app" data-wide="true">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    const KINDS = ['all', 'image', 'video', 'file'];
+    const KIND_ICON = { image: 'folder', video: 'eye', file: 'file-text' };
+    let kind = 'all';
+    let search = '';
+    let selectedId = null;
+
+    window.renderPage = function () {
+      const t = UI.t, icon = UI.icon, esc = UI.esc;
+      const st = BL.get();
+      document.title = t('media.title') + ' · ' + t('brand');
+
+      const term = search.trim().toLowerCase();
+      const rows = st.media.filter(function (m) {
+        if (kind !== 'all' && m.kind !== kind) return false;
+        return !term || m.name.toLowerCase().includes(term);
+      });
+      const selected = selectedId != null ? st.media.find((m) => m.id === selectedId) : null;
+
+      const toolbar =
+        '<div class="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center">' +
+        '<div class="flex flex-wrap gap-2">' +
+        KINDS.map((k) =>
+          '<button type="button" data-kind="' + k + '" class="h-9 rounded-lg px-3 text-sm font-medium transition ' +
+          (kind === k ? 'bg-brand-500 text-white' : 'border border-themed text-body hover:bg-gray-50 dark:hover:bg-gray-800') + '">' +
+          (k === 'all' ? t('common.all') : t('media.kinds.' + k)) + '</button>'
+        ).join('') +
+        '</div>' +
+        '<label class="relative w-full lg:ml-auto lg:max-w-xs"><span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted">' + icon('search', { size: 18 }) + '</span>' +
+        '<input data-search value="' + esc(search) + '" placeholder="' + t('media.searchPlaceholder') + '" class="h-10 w-full rounded-lg border border-themed bg-transparent pl-10 pr-3 text-sm text-body focus-ring"/></label>' +
+        '</div>';
+
+      const grid = rows.length === 0
+        ? UI.emptyState({ icon: 'folder', title: t('media.emptyTitle'), description: t('media.emptyDesc') })
+        : '<div class="grid flex-1 grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">' +
+          rows.map((item) =>
+            '<button type="button" data-select="' + item.id + '" class="surface-card group overflow-hidden rounded-xl border border-themed text-left transition hover:shadow-theme-md">' +
+            '<div class="flex aspect-4/3 items-center justify-center bg-gray-100 dark:bg-gray-800">' +
+            (item.kind === 'image' && item.url
+              ? '<img src="' + esc(item.url) + '" alt="' + esc(item.name) + '" loading="lazy" class="h-full w-full object-cover transition duration-300 group-hover:scale-105"/>'
+              : icon(KIND_ICON[item.kind], { size: 28, className: 'text-muted' })) +
+            '</div>' +
+            '<div class="p-3"><p class="truncate text-xs font-medium text-heading">' + esc(item.name) + '</p>' +
+            '<p class="mt-0.5 text-[11px] text-muted">' + UI.fmtFileSize(item.sizeKb) + '</p></div></button>'
+          ).join('') +
+          '</div>';
+
+      const detail = selected
+        ? '<div class="space-y-5">' +
+          (selected.kind === 'image' && selected.url
+            ? '<img src="' + esc(selected.url) + '" alt="' + esc(selected.name) + '" class="w-full rounded-xl object-cover"/>'
+            : '<div class="flex h-40 items-center justify-center rounded-xl bg-gray-100 dark:bg-gray-800">' + icon(KIND_ICON[selected.kind], { size: 36, className: 'text-muted' }) + '</div>') +
+          UI.badge(t('media.kinds.' + selected.kind), 'gray') +
+          '<dl class="divide-y divide-[color:var(--tx-border)] rounded-xl border border-themed text-sm">' +
+          [
+            ['media.fields.name', esc(selected.name)],
+            ['media.fields.dimensions', selected.width ? selected.width + ' × ' + selected.height : '—'],
+            ['media.fields.size', UI.fmtFileSize(selected.sizeKb)],
+            ['media.fields.uploadedAt', UI.fmtDate(selected.uploadedAt)],
+          ].map((row) =>
+            '<div class="flex justify-between gap-3 px-4 py-2.5"><dt class="text-muted">' + t(row[0]) + '</dt>' +
+            '<dd class="text-right font-medium text-heading">' + row[1] + '</dd></div>'
+          ).join('') +
+          '</dl></div>'
+        : '';
+
+      const detailFooter = selected
+        ? '<div class="flex gap-2">' +
+          '<button type="button" data-copy class="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-brand-500 text-sm font-medium text-white transition hover:bg-brand-600">' + icon('copy', { size: 16 }) + t('media.copyUrl') + '</button>' +
+          '<button type="button" data-remove class="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-themed px-4 text-sm font-medium text-error-500 transition hover:bg-error-50 dark:hover:bg-error-500/10">' + icon('trash', { size: 16 }) + t('common.remove') + '</button>' +
+          '</div>'
+        : '';
+
+      const el = document.getElementById('page');
+      el.innerHTML =
+        '<div class="flex h-full flex-col">' +
+        UI.pageHeader({
+          title: t('media.title'),
+          subtitle: t('media.subtitle'),
+          action: '<button type="button" data-upload class="inline-flex h-10 items-center gap-2 rounded-lg bg-brand-500 px-4 text-sm font-medium text-white transition hover:bg-brand-600">' + icon('plus', { size: 16 }) + t('media.upload') + '</button>',
+        }) +
+        toolbar + grid + '</div>' +
+        UI.drawer('media-drawer', {
+          title: selected ? esc(selected.name) : '',
+          subtitle: selected ? UI.fmtDate(selected.uploadedAt) : '',
+          body: detail,
+          footer: detailFooter,
+        });
+
+      if (selected) UI.openDrawer('media-drawer');
+
+      el.querySelectorAll('[data-kind]').forEach((btn) =>
+        btn.addEventListener('click', function () {
+          kind = this.getAttribute('data-kind');
+          window.renderPage();
+        })
+      );
+
+      const searchInput = el.querySelector('[data-search]');
+      searchInput.addEventListener('input', function () {
+        search = this.value;
+        window.renderPage();
+        const next = document.querySelector('[data-search]');
+        next.focus();
+        next.setSelectionRange(next.value.length, next.value.length);
+      });
+
+      el.querySelectorAll('[data-select]').forEach((btn) =>
+        btn.addEventListener('click', function () {
+          selectedId = Number(this.getAttribute('data-select'));
+          window.renderPage();
+        })
+      );
+
+      el.querySelector('[data-upload]').addEventListener('click', function () {
+        const seq = BL.get().media.length + 1;
+        const created = BL.addMedia({
+          name: 'imagem-' + seq + '.jpg',
+          url: Data.blogImage('media-upload-' + seq, 400, 260),
+          kind: 'image',
+          width: 1200,
+          height: 675,
+          sizeKb: 180 + ((seq * 13) % 90),
+        });
+        selectedId = created.id;
+        UI.notify(t('media.uploaded'), 'success');
+        window.renderPage();
+      });
+
+      const copyBtn = el.querySelector('[data-copy]');
+      if (copyBtn) {
+        copyBtn.addEventListener('click', function () {
+          if (selected && selected.url && navigator.clipboard) navigator.clipboard.writeText(selected.url).catch(() => {});
+          UI.notify(t('media.copied'), 'success');
+        });
+      }
+
+      const removeBtn = el.querySelector('[data-remove]');
+      if (removeBtn) {
+        removeBtn.addEventListener('click', function () {
+          BL.removeMedia(selected.id);
+          selectedId = null;
+          UI.notify(t('media.removed'), 'success');
+          window.renderPage();
+        });
+      }
+
+      const drawerEl = document.getElementById('media-drawer');
+      if (drawerEl) {
+        drawerEl.querySelectorAll('[data-drawer-close]').forEach((btn) =>
+          btn.addEventListener('click', function () {
+            selectedId = null;
+          })
+        );
+      }
+    };
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

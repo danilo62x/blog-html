@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>Post — Diário de Bordo</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/bl.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="public">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    const SLUG = new URLSearchParams(window.location.search).get('slug') || '';
+    let replyTo = null;
+    let viewCounted = false;
+
+    window.renderPage = function () {
+      const t = UI.t, icon = UI.icon, esc = UI.esc;
+      const st = BL.get();
+      const post = Query.postBySlug(st.posts, SLUG);
+      const page = document.getElementById('page');
+
+      if (!post || !Query.isLive(post)) {
+        document.title = t('post.notFoundTitle') + ' · ' + t('brand');
+        page.innerHTML =
+          '<div class="mx-auto max-w-3xl px-4 py-24 sm:px-6 lg:px-8">' +
+          UI.emptyState({
+            icon: 'file-text',
+            title: t('post.notFoundTitle'),
+            description: t('post.notFoundDesc'),
+            action: '<a href="index.html" class="inline-flex h-11 items-center gap-2 rounded-lg bg-brand-500 px-5 text-sm font-medium text-white">' + t('post.backHome') + '</a>',
+          }) +
+          '</div>';
+        return;
+      }
+
+      document.title = post.title + ' · ' + t('brand');
+
+      // Uma visualização por abertura da página.
+      if (!viewCounted) {
+        viewCounted = true;
+        BL.registerView(post.id);
+        return;
+      }
+
+      const author = Query.authorById(st.authors, post.authorId);
+      const category = Query.categoryById(st.categories, post.categoryId);
+      const related = Query.relatedPosts(st.posts, post, 3);
+
+      const header =
+        '<header class="mx-auto max-w-3xl px-4 pt-10 sm:px-6 lg:px-8">' +
+        (category ? '<a href="categoria.html?slug=' + encodeURIComponent(category.slug) + '">' + UI.badge(esc(category.name), category.color) + '</a>' : '') +
+        '<h1 class="mt-4 text-title-sm font-bold text-heading sm:text-title-md">' + esc(post.title) + '</h1>' +
+        '<p class="mt-4 text-lg text-muted">' + esc(post.excerpt) + '</p>' +
+        '<div class="mt-6 flex flex-wrap items-center gap-4 border-y border-themed py-4">' +
+        (author
+          ? '<a href="autor.html?slug=' + encodeURIComponent(author.slug) + '" class="flex items-center gap-3"><img src="' + esc(author.avatar) + '" alt="" class="h-10 w-10 rounded-full object-cover"/>' +
+            '<div><p class="text-sm font-medium text-heading">' + esc(author.name) + '</p><p class="text-xs text-muted">' + esc(author.role) + '</p></div></a>'
+          : '') +
+        '<div class="text-xs text-muted"><p>' + UI.fmtDate(post.publishedAt) + '</p>' +
+        '<p>' + t('post.readingTime', { count: post.readingMinutes }) + ' · ' + t('home.views', { count: post.views, formatted: UI.fmtNumber(post.views) }) + '</p></div>' +
+        '<button type="button" data-share class="ml-auto inline-flex h-10 items-center gap-2 rounded-lg border border-themed px-4 text-sm font-medium text-body transition hover:bg-gray-50 dark:hover:bg-gray-800">' + icon('link', { size: 16 }) + t('post.share') + '</button>' +
+        '</div></header>';
+
+      const cover =
+        '<div class="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-8"><img src="' + esc(post.cover) + '" alt="' + esc(post.title) + '" class="aspect-16/9 w-full rounded-2xl object-cover"/></div>';
+
+      const tagList = post.tags.length
+        ? '<div class="mt-10 flex flex-wrap gap-2 border-t border-themed pt-6">' +
+          post.tags.map((tag) => '<a href="busca.html?q=' + encodeURIComponent(tag) + '">' + UI.badge(esc(tag), 'gray') + '</a>').join('') +
+          '</div>'
+        : '';
+
+      const authorBox = author
+        ? '<aside class="surface-card mt-10 flex flex-col gap-4 rounded-2xl border border-themed p-6 sm:flex-row">' +
+          '<img src="' + esc(author.avatar) + '" alt="' + esc(author.name) + '" class="h-16 w-16 shrink-0 rounded-full object-cover"/>' +
+          '<div><p class="text-xs uppercase tracking-wider text-muted">' + t('post.writtenBy') + '</p>' +
+          '<a href="autor.html?slug=' + encodeURIComponent(author.slug) + '" class="mt-1 block text-lg font-bold text-heading transition hover:text-brand-600">' + esc(author.name) + '</a>' +
+          '<p class="mt-2 text-sm text-muted">' + esc(author.bio) + '</p>' +
+          '<div class="mt-3 flex flex-wrap gap-3">' +
+          author.links.map((l) => '<a href="' + esc(l.url) + '" class="text-xs font-medium text-brand-600 dark:text-brand-400">' + esc(l.label) + '</a>').join('') +
+          '</div></div></aside>'
+        : '';
+
+      const relatedSection = related.length
+        ? '<section class="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8"><h2 class="text-lg font-bold text-heading">' + t('post.related') + '</h2>' +
+          '<div class="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">' + related.map((p) => UI.postCard(p)).join('') + '</div></section>'
+        : '';
+
+      page.innerHTML =
+        '<article>' + header + cover +
+        '<div class="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">' +
+        UI.postBody(post.blocks) + tagList + authorBox +
+        '<div class="mt-10">' + UI.newsletter(true) + '</div>' +
+        '<div class="mt-12">' + UI.commentThread(post.id, replyTo) + '</div>' +
+        '</div>' + relatedSection + '</article>';
+
+      page.querySelector('[data-share]').addEventListener('click', function () {
+        const url = window.location.href;
+        if (navigator.clipboard) navigator.clipboard.writeText(url).catch(() => {});
+        UI.notify(t('post.linkCopied'), 'success');
+      });
+
+      page.querySelectorAll('[data-comment-reply]').forEach((btn) => {
+        btn.addEventListener('click', function () {
+          const id = Number(this.getAttribute('data-comment-reply'));
+          replyTo = replyTo === id ? null : id;
+          window.renderPage();
+        });
+      });
+
+      const form = page.querySelector('[data-comment-form]');
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        const name = form.name.value.trim();
+        const email = form.email.value.trim();
+        const body = form.body.value.trim();
+        if (!name || !/.+@.+\..+/.test(email) || body.length < 3) return;
+        const parentId = replyTo;
+        replyTo = null;
+        BL.addComment({
+          postId: post.id,
+          author: name,
+          email: email,
+          avatar: Data.blogImage('comment-' + name, 120, 120),
+          body: body,
+          parentId: parentId,
+        });
+        UI.notify(t('comments.submitted'), 'success');
+      });
+    };
+
+    // Re-render on every store mutation (view counter, new comment).
+    BL.subscribe(function () {
+      if (typeof window.renderPage === 'function' && I18n.isReady()) window.renderPage();
+    });
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>
