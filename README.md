@@ -6,8 +6,6 @@
 
 A publication with both of its sides, built with plain HTML, vanilla JavaScript and Tailwind CSS v4: the site a reader sees and the newsroom that produces it. Readers get a homepage with a featured piece, articles whose body is built from content blocks, category and author archives, a search that shows the matching excerpt, a monthly archive with a tag cloud and threaded comments. Editors get a CMS with a block editor (paragraph, heading, quote, list, image, code) with reordering and a live preview, an SEO tab with a search-result preview, scheduling, comment moderation, a media library, categories and authors. Ten full articles ship as seed data, persisted to `localStorage`, so nothing needs a backend.
 
-Live preview: https://template.dev.br/preview/blog-html/
-
 ## Pages included
 
 18 screens, covering the public site and the authenticated area:
@@ -103,11 +101,7 @@ The same system exists in five stacks, all sharing the screens and the visual id
 - Angular 19: https://github.com/danilo62x/blog-angular
 - Laravel 11 + Blade: https://github.com/danilo62x/blog-laravel
 
-The full catalog of free and paid templates is at https://template.dev.br
-
-## Support this project
-
-This template is free and MIT licensed. If it saves you time, you can support the work with a donation at https://template.dev.br/doar?template=blog-html
+More free templates (admin dashboards, vertical systems and Flutter apps): https://github.com/danilo62x?tab=repositories
 
 ## License
 

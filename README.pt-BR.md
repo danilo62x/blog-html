@@ -6,8 +6,6 @@
 
 Uma publicação com os dois lados, feita em HTML puro, JavaScript sem framework e Tailwind CSS v4: o site que o leitor vê e a redação que o produz. O leitor tem home com destaque, posts cujo corpo é montado a partir de blocos de conteúdo, arquivos por categoria e por autor, busca que mostra o trecho encontrado, arquivo por mês com nuvem de tags e comentários aninhados. A redação tem um CMS com editor de blocos (parágrafo, subtítulo, citação, lista, imagem, código) com reordenação e prévia ao vivo, aba de SEO com simulação do resultado de busca, agendamento, moderação de comentários, biblioteca de mídia, categorias e autores. Dez textos completos vêm como dados iniciais, persistidos no `localStorage`, então nada depende de backend.
 
-Demonstração ao vivo: https://template.dev.br/preview/blog-html/
-
 ## Páginas incluídas
 
 18 telas, cobrindo o site público e a área autenticada:
@@ -103,11 +101,7 @@ O mesmo sistema existe em cinco stacks, todas com as mesmas telas e a mesma iden
 - Angular 19: https://github.com/danilo62x/blog-angular
 - Laravel 11 + Blade: https://github.com/danilo62x/blog-laravel
 
-O catálogo completo de templates gratuitos e pagos está em https://template.dev.br
-
-## Apoie o projeto
-
-Este template é gratuito e licenciado sob MIT. Se ele te poupar tempo, você pode apoiar o trabalho com uma doação em https://template.dev.br/doar?template=blog-html
+Mais templates gratuitos (painéis admin, sistemas por segmento e apps Flutter): https://github.com/danilo62x?tab=repositories
 
 ## Licença
 
